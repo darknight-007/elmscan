@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Check engine — ElmScan</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='5' fill='%23e23d32'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <p class="eyebrow">ElmScan 5 · Bluetooth OBD-II</p>
+      <h1>Check engine</h1>
+    </div>
+    <p id="pill" class="pill">Not connected</p>
+  </header>
+
+  <main>
+    <section class="panel" aria-labelledby="connect-heading">
+      <h2 id="connect-heading">Connect the adapter</h2>
+      <ol class="steps">
+        <li>Plug the ElmScan into the diagnostic port under the dash, on the driver’s side, and turn the ignition to ON. The engine can stay off to read codes. The adapter is powered by the car. Its Power light alternates red and yellow when it has power.</li>
+        <li>Pair it over Bluetooth. It advertises as <strong>ScanTool.net</strong> and four digits. The PIN is <strong>1234</strong>. While a read is running, the PC Tx/Rx lights flicker, then the OBD pair.</li>
+        <li>Read the codes. Saving a report does not change the car. Erasing is a separate step.</li>
+      </ol>
+
+      <div class="split">
+        <div>
+          <div class="row">
+            <label>PIN <input id="pin" value="1234" inputmode="numeric" autocomplete="off" maxlength="8"></label>
+            <label>Channel <input id="channel" value="1" inputmode="numeric" autocomplete="off" maxlength="2"></label>
+            <button id="scan-button" type="button">Scan for the adapter</button>
+          </div>
+          <div id="devices" class="devices"></div>
+        </div>
+        <form id="connect-form" class="stack">
+          <label>Serial port
+            <select id="port"></select>
+          </label>
+          <label>Or a path, if you already bound it
+            <input id="port-custom" placeholder="/dev/rfcomm0" autocomplete="off" spellcheck="false">
+          </label>
+          <div class="row">
+            <label>Baud
+              <select id="baud">
+                <option value="38400" selected>38400, then 9600</option>
+                <option value="9600">9600, then 38400</option>
+              </select>
+            </label>
+            <label>Protocol
+              <select id="protocol">
+                <option value="0" selected>Auto</option>
+                <option value="6">CAN 11-bit, 500 kbaud — most cars from 2008 on</option>
+                <option value="7">CAN 29-bit, 500 kbaud</option>
+                <option value="8">CAN 11-bit, 250 kbaud</option>
+                <option value="9">CAN 29-bit, 250 kbaud</option>
+                <option value="3">ISO 9141-2</option>
+                <option value="5">KWP2000, fast init</option>
+                <option value="4">KWP2000, 5-baud init</option>
+                <option value="2">J1850 VPW</option>
+                <option value="1">J1850 PWM</option>
+              </select>
+            </label>
+          </div>
+          <div class="row actions">
+            <button id="connect-button" type="submit" class="primary">Connect</button>
+            <button id="read-button" type="button" class="primary">Read codes</button>
+            <button id="demo-button" type="button">Simulated car</button>
+            <button id="disconnect-button" type="button">Disconnect</button>
+          </div>
+        </form>
+      </div>
+      <p class="fine">The serial cable that came with the ElmScan also works. It shows up here as a USB serial port, at 38400 or 9600. Auto protocol can spend half a minute trying old protocols. On a car from 2008 or later, CAN 11-bit 500 kbaud is the usual one.</p>
+    </section>
+
+    <p id="status" role="status"></p>
+    <p id="error" role="alert" hidden></p>
+
+    <section id="report" aria-live="polite">
+      <div id="idle" class="idle">
+        <p>The lamp and the codes will show up here.</p>
+        <p>If the adapter is not paired yet, the simulated car is a 2008-and-later CAN vehicle with the light on: a catalyst code, a lean code, and a pending misfire. Erasing it behaves the way a real car does, including a permanent code that stays.</p>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="live-heading">
+      <div class="section-head">
+        <h2 id="live-heading">Live data</h2>
+        <button id="live-button" type="button">Start live data</button>
+      </div>
+      <p class="fine">One sample a second, from the engine module. If the car is moving, a passenger reads this.</p>
+      <div id="live-grid" class="sensors"></div>
+    </section>
+
+    <details class="panel">
+      <summary>Adapter commands</summary>
+      <p class="fine">Sent only to the ElmScan. Useful when a read fails and you want the raw answer. <code>ATI</code> identifies the chip, <code>ATRV</code> is the voltage, <code>010C</code> is engine speed.</p>
+      <form id="raw-form" class="row">
+        <input id="raw-cmd" maxlength="20" placeholder="ATI" autocomplete="off" spellcheck="false">
+        <button type="submit">Send</button>
+      </form>
+      <pre id="raw-log" class="log"></pre>
+    </details>
+  </main>
+
+  <footer>
+    <p>On this computer only. This page reads the standardized codes behind the check-engine light. It does not program keys, change mileage, or talk to systems outside OBD-II.</p>
+  </footer>
+
+  <dialog id="clear-dialog">
+    <h2>Erase stored codes?</h2>
+    <p>This turns the light off and clears stored codes, pending codes, the freeze frame, and the inspection readiness monitors. Permanent codes stay until the car completes the test that failed. If the fault is still there, the light comes back. Do not do this the day of an emissions test.</p>
+    <ul id="clear-list"></ul>
+    <div class="row">
+      <button id="clear-cancel" type="button">Keep the codes</button>
+      <button id="clear-go" type="button" class="danger">Erase stored codes</button>
+    </div>
+  </dialog>
+
+  <script src="/app.js"></script>
+  <noscript>This page needs JavaScript. The server is on this computer and does not load anything else.</noscript>
+</body>
+</html>
